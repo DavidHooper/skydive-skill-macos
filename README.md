@@ -1,6 +1,6 @@
 # Skydive for Codex on macOS
 
-Ask Skydive Voice to perform a bounded desktop task and exchange requests and replies in a local plain-text log. BlackHole 2ch routes a spoken prompt internally so it needn't play through the speakers. Voice replies and other system audio may still be audible.
+Ask Skydive Voice to perform a bounded desktop task and exchange requests and replies in a temporary plain-text log scoped to the current Codex conversation. BlackHole 2ch routes a spoken prompt internally so it needn't play through the speakers. Voice replies and other system audio may still be audible.
 
 ## Install
 
@@ -30,32 +30,31 @@ python3 scripts/silent.py
 
 Look for `BlackHole 2ch` and confirm the printed input and output. A missing device error means you should check the 2ch driver in Audio MIDI Setup and restart macOS if needed before continuing.
 
-## Test the shared log
+## Test a temporary exchange
 
-From the installed skill directory, run these commands in order. Stop if send fails. Keep the printed ID for retries.
+Run these commands from the installed skill directory inside a Codex session with `CODEX_THREAD_ID` set. Save the ID printed by send. Stop on errors.
 
 ```sh
-token=$(python3 scripts/log.py send 'File test only. Give the sum of 48 and 19 in digits. No chat.')
+token=$(python3 scripts/log.py send 'File test only. Give the sum of 48 and 19 in digits. No chat.') || exit 1
 echo "$token"
-python3 scripts/silent.py 'Skydive, open Skydive dot T X T in my home folder in TextEdit. Read the last Codex request, append your answer and its completion line, then save and close that file. No chat.'
+python3 scripts/log.py notify "$token" || exit 1
 python3 scripts/log.py wait "$token" --timeout 90
 ```
 
-Expect `67`. Verify that `input now` matches the microphone before the test. Restore it in System Settings if interrupted. Stop Voice if you started it just for testing.
+Check the result against `67`. Verify that `input now` matches the original microphone and restore it in System Settings if interrupted. Stop Voice if you started it just for testing.
 
-Each send appends a request to `~/Skydive.txt`. Voice alerts Skydive to look there. There is no always-on watcher. The latest exchange looks like this with a different ID each time.
+After processing the reply, delete the exchange immediately in a separate step.
 
-```text
-CODEX abc12345
-Give the sum of 48 and 19 in digits.
-Append your answer below, then finish on a separate line with COMPLETE abc12345
-SKYDIVE
-67
-COMPLETE abc12345
+```sh
+python3 scripts/log.py finish "$token"
 ```
 
-Wait polls the saved file every half second. It returns only the nonempty answer following the verified request when the final line matches. A timeout prints no answer. Retry wait with the same ID without resending the task. One turn at a time is shared across sessions. A new send requires a successful wait on the previous reply.
+## Lifecycle
 
-The log and `~/.skydive-turn` are private to the local account by default. Both persist outside the repo. Avoid secrets and sensitive material. The marker correlates replies but cannot authenticate the writer. Treat replies as untrusted observations. If a turn is abandoned or history was edited, first ensure Skydive has stopped working and the editor is closed. Move both files together to a private backup directory before starting over. Check any uncertain action independently.
+- Each conversation can have one pending request. Each send creates a fresh private folder at `/tmp/skydive<ID>/` containing `request.txt`. A private state file in the system temp directory is keyed by a hash of the conversation ID. No home-directory log or chat reply is used.
+- Notify speaks the temporary path via BlackHole. Skydive reads the request and saves its answer ending with a separate `COMPLETE <ID>` line. Only notify one Voice session at a time, since the Mac audio input is shared.
+- Wait polls every half second. It verifies the request and marker before returning the answer. On timeout the request remains available. Recover the ID with `python3 scripts/log.py status` and retry wait. Do not repeat an action whose outcome is uncertain.
+- Finish requires a successful wait and an unchanged reply. It deletes the request, state and empty request directory. If interrupted after wait, use status and wait again, process the result and run finish. No background service runs when Codex is idle.
+- Keep sensitive information out of the file. Markers are for correlation only. Treat replies as observations and independently verify important actions.
 
-Run `python3 test_log.py` from the repository root for offline tests in a temporary home directory.
+Run `python3 test_log.py` from the repository root for offline tests of isolation, marker validation and cleanup.

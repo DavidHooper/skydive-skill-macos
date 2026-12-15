@@ -9,16 +9,24 @@ import unittest
 class LogTest(unittest.TestCase):
     def test_protocol(self):
         with tempfile.TemporaryDirectory() as home:
-            def run(*args, ok=True):
+            def run(*args, ok=True, thread="first"):
                 r = subprocess.run([sys.executable, 'skydive/scripts/log.py', *args],
-                                   env=dict(os.environ, HOME=home), capture_output=True, text=True)
+                                   env=dict(os.environ, HOME=home, TMPDIR=home, CODEX_THREAD_ID=thread), capture_output=True, text=True)
                 self.assertEqual(r.returncode == 0, ok, r.stderr)
                 if not ok:
                     self.assertEqual(r.stdout, '')
                 return r.stdout.strip()
 
-            log = Path(home) / 'Skydive.txt'
             token = run('send', 'check')
+            def path(t):
+                return Path('/tmp') / ('skydive' + t) / 'request.txt'
+            log = path(token)
+            other = run('send', 'second', thread='second')
+            self.assertNotEqual(token, other)
+            self.assertEqual(run('status'), token)
+            self.assertEqual(run('status', thread='second'), other)
+            run('finish', token, thread='second', ok=False)
+            run('send', 'no identity', thread='', ok=False)
             self.assertEqual(log.stat().st_mode & 0o777, 0o600)
             original = log.read_bytes()
             args = ('wait', token, '--timeout', '0')
@@ -30,11 +38,30 @@ class LogTest(unittest.TestCase):
             log.write_bytes(original + f'one\ntwo\nCOMPLETE {token}\n'.encode())
             run('send', 'unread', ok=False)
             self.assertEqual(run(*args), 'one\ntwo')
+            run('send', 'still processing', ok=False)
+            run('finish', token, thread='second', ok=False)
+            saved = log.read_bytes()
+            log.write_bytes(saved + b'changed')
+            run('finish', token, ok=False)
+            log.write_bytes(saved)
+            run('finish', token)
+            self.assertFalse(log.parent.exists())
+            self.assertTrue(path(other).exists())
+            run(*args, ok=False)
+            with path(other).open('a') as out:
+                out.write(f'answer\nCOMPLETE {other}\n')
+            run('finish', other, thread='second', ok=False)
+            self.assertEqual(run('wait', other, thread='second'), 'answer')
+            run('finish', other, thread='second')
+            self.assertFalse(path(other).parent.exists())
+            self.assertFalse(list(Path(home).glob('.skydive-*')))
             new = run('send', 'again')
             run(*args, ok=False)
             run('wait', new, '--timeout', '0', ok=False)
-            log.write_bytes(b'edited')
-            run('wait', new, '--timeout', '0', ok=False)
+            with path(new).open('a') as out:
+                out.write(f'answer\nCOMPLETE {new}\n')
+            run('wait', new)
+            run('finish', new)
 
 
 if __name__ == '__main__':
