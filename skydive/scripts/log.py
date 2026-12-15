@@ -73,7 +73,8 @@ def send(task):
             else:
                 raise SystemExit('Could not reserve a temporary folder.')
             block = (f'CODEX {token}\n{task.strip()}\n'
-                     f'Append your answer below, then finish on a separate line with COMPLETE {token}\n'
+                     'Append a brief result here. If you need assistance, write HELP and your question here instead.\n'
+                     f'In either case end on a separate line with COMPLETE {token}\n'
                      'SKYDIVE\n').encode()
             with private(folder / 'request.txt', create=True) as f:
                 f.write(block)

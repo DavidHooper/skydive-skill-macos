@@ -59,8 +59,8 @@ class LogTest(unittest.TestCase):
             run(*args, ok=False)
             run('wait', new, '--timeout', '0', ok=False)
             with path(new).open('a') as out:
-                out.write(f'answer\nCOMPLETE {new}\n')
-            run('wait', new)
+                out.write(f'HELP Which channel?\nCOMPLETE {new}\n')
+            self.assertEqual(run('wait', new), 'HELP Which channel?')
             run('finish', new)
 
 

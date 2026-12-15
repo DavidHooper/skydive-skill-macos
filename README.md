@@ -49,6 +49,10 @@ After processing the reply, delete the exchange immediately in a separate step.
 python3 scripts/log.py finish "$token"
 ```
 
+## Asking for help
+
+Give Skydive the goal and a pointer to the relevant context. Let it choose the steps. If it needs assistance, it writes HELP and a question in the log followed by the usual completion line. Process and finish that exchange, then answer in a fresh request with the relevant context and original goal.
+
 ## Lifecycle
 
 - Each conversation can have one pending request. Each send creates a fresh private folder at `/tmp/skydive<ID>/` containing `request.txt`. A private state file in the system temp directory is keyed by a hash of the conversation ID. No home-directory log or chat reply is used.
