@@ -4,7 +4,7 @@ Ask Skydive Voice to perform a bounded desktop task and exchange requests and re
 
 ## Install
 
-You need Python 3, a Codex desktop setup with computer use, and a working Skydive app with Voice access. No pip dependencies. From a terminal with access to this private repository run
+You need Python 3, a Codex desktop setup with computer use, and a working Skydive app with Voice access. No pip dependencies. From a terminal with the GitHub CLI installed, run
 
 ```sh
 gh repo clone DavidHooper/skydive-skill-macos
