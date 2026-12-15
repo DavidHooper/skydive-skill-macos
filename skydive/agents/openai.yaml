@@ -1,0 +1,4 @@
+interface:
+  display_name: "Skydive"
+  short_description: "Coordinate Mac UI tasks by voice with chat replies"
+  default_prompt: "Use $skydive to ask Skydive for a read-only status check and have it reply in this chat."
