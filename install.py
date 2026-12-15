@@ -1,4 +1,4 @@
-"""Install only the three reviewed skill files, without replacing local edits."""
+"""Install only the reviewed skill files, without replacing local edits."""
 import os
 from pathlib import Path
 import tempfile
@@ -6,7 +6,7 @@ import tempfile
 source = Path(__file__).resolve().parent / "skydive"
 root = Path(os.environ.get("CODEX_HOME") or "~/.codex").expanduser() / "skills"
 dest = root / "skydive"
-files = ("SKILL.md", "agents/openai.yaml", "scripts/silent.py")
+files = ("SKILL.md", "agents/openai.yaml", "scripts/silent.py", "scripts/log.py")
 
 root.mkdir(parents=True, exist_ok=True)
 if dest.exists() or dest.is_symlink():
