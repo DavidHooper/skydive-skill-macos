@@ -56,9 +56,24 @@ Give Skydive the goal and a pointer to the relevant context. Let it choose the s
 ## Lifecycle
 
 - Each conversation can have one pending request. Each send creates a fresh private folder at `/tmp/skydive<ID>/` containing `request.txt`. A private state file in the system temp directory is keyed by a hash of the conversation ID. No home-directory log or chat reply is used.
-- Notify speaks the temporary path via BlackHole. Skydive reads the request and saves its answer ending with a separate `COMPLETE <ID>` line. Only notify one Voice session at a time, since the Mac audio input is shared.
+- Notify speaks the temporary path via BlackHole. Skydive reads the request and saves its answer ending with a separate `COMPLETE <ID>` line. A per-user FIFO queue serializes notifications until the supervisor verifies completion. Notify stays in the foreground for the whole request. A microphone lock also protects input restoration.
 - Wait polls every half second. It verifies the request and marker before returning the answer. On timeout the request remains available. Recover the ID with `python3 scripts/log.py status` and retry wait. Do not repeat an action whose outcome is uncertain.
 - Finish requires a successful wait and an unchanged reply. It deletes the request, state and empty request directory. If interrupted after wait, use status and wait again, process the result and run finish. No background service runs when Codex is idle.
 - Keep sensitive information out of the file. Markers are for correlation only. Treat replies as observations and independently verify important actions.
 
-Run `python3 test_log.py` from the repository root for offline tests of isolation, marker validation and cleanup.
+Run `python3 -m unittest -v` from the repository root for offline tests of isolation, marker validation and cleanup.
+
+
+## Shared desktop
+
+The queue database in `~/Library/Application Support/SkydiveSkill` stores reservation IDs, process IDs and start times only. Run `python3 scripts/log.py queue` from the installed skill to inspect it. Waiting processes that exit are removed on the next queue operation. An uncertain delivery keeps the desktop reserved until an exact cancellation receipt or verified idle. Direct desktop clients must cooperate using `claim-ui` and `release-ui`. See [the skill](skydive/SKILL.md) for recovery, including how to retire an obsolete unanswered turn. Existing requests from older versions are never automatically replayed.
+
+## Cancellation
+
+Each new request belongs to the current local Codex turn. The supervisor reads lifecycle events from the matching Codex session JSONL under CODEX_HOME or ~/.codex. No transcript text goes into the queue. Missing or changed lifecycle data prevents dispatch. This depends on the local Codex file format. Run the integration fixtures after changing Codex versions.
+
+Notify must stay in the foreground. Its pipe sends a heartbeat every five seconds. While queued, the request has no active permission. Once selected, the helper atomically replaces a private lease.txt next to request.txt with the token and a 15-second expiry. Turn interruption, turn completion, a new turn, explicit cancellation, pipe closure, missed renewal or ten minutes of active work revoke permission. The supervisor runs in its own session so it can signal the audio helper to restore the microphone after a foreground interruption.
+
+Skydive must reopen lease.txt at each checkpoint. The lease is a cooperative instruction. It cannot interrupt an OS operation already in flight or guarantee that an independent agent obeys. Keep irreversible actions outside delegated work when immediate cancellation is essential. A revoked request cannot return a successful result. The next queue operation frees the desktop after an exact STOPPED receipt with an unchanged request prefix. Otherwise follow the recovery steps in [SKILL.md](skydive/SKILL.md). Direct UI reservations are separate and still need release-ui.
+
+Run `python3 -m unittest -v` for offline cases including heartbeat expiry. Run `python3 interrupt_fixture.py queued` and `python3 interrupt_fixture.py active` with the Codex CLI installed to exercise turn/interrupt against an isolated app server, loopback model stub and simulated Voice delivery. These tests do not click the desktop Stop button or send real Voice notifications.
